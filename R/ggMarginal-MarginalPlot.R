@@ -228,12 +228,7 @@ MarginalPlot <- R6::R6Class("MarginalPlot",
         layers <- list(layer)
       }
 
-      plot <- Reduce(`+`, c(list(noGeomPlot), layers))
-
-      if (private$needsFlip()) {
-        plot <- plot + ggplot2::coord_flip()
-      }
-      plot
+      Reduce(`+`, c(list(noGeomPlot), layers))
     },
 
     getGeomFun = function() {
@@ -252,8 +247,61 @@ MarginalPlot <- R6::R6Class("MarginalPlot",
 
     addLimits = function(margThemed) {
       limits <- private$getLimits()
+      panelRange <- private$getPanelRange()
+      if (inherits(self$scatPbuilt$plot$coordinates, "CoordCartesian") &&
+          !is.null(panelRange)) {
+        coord <- private$buildMargCoord(panelRange)
+        return(
+          margThemed +
+            ggplot2::scale_x_continuous(
+              limits = limits,
+              expand = c(0, 0),
+              oob = scales::squish
+            ) +
+            coord
+        )
+      }
+      if (private$needsFlip()) {
+        margThemed <- margThemed + ggplot2::coord_flip()
+      }
       margThemed +
         ggplot2::scale_x_continuous(limits = limits, oob = scales::squish)
+    },
+
+    buildMargCoord = function(panelRange) {
+      coord <- if (private$needsFlip()) {
+        ggplot2::coord_flip(xlim = panelRange)
+      } else {
+        ggplot2::coord_cartesian(xlim = panelRange)
+      }
+      panelReverse <- private$getPanelReverse()
+      if (!is.null(panelReverse) &&
+          !is.null(coord$reverse) &&
+          panelReverse %in% c(self$marg, "xy")) {
+        coord$reverse <- self$marg
+      }
+      coord
+    },
+
+    getPanelParams = function() {
+      panelParams <- self$scatPbuilt$layout$panel_params[[1]]
+      if (is.null(panelParams)) {
+        panelParams <- self$scatPbuilt$layout$panel_ranges[[1]]
+      }
+      panelParams
+    },
+
+    getPanelRange = function() {
+      panelParams <- private$getPanelParams()
+      if (self$marg == "x") {
+        panelParams$x.range
+      } else {
+        panelParams$y.range
+      }
+    },
+
+    getPanelReverse = function() {
+      private$getPanelParams()$reverse
     },
 
     getPanelScale = function(marg) {
